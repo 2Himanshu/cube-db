@@ -1,0 +1,564 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Cube DB — Redis Style Dashboard</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Fira+Code:wght@400;500&display=swap" rel="stylesheet">
+<style>
+* { margin:0; padding:0; box-sizing:border-box; }
+:root {
+  /* Redis Brand Colors */
+  --redis-red: #dc382d;
+  --redis-red-hover: #b92b22;
+  --bg-main: #f8f9fa;
+  --bg-sidebar: #1e1e24;
+  --bg-card: #ffffff;
+  --text-main: #212529;
+  --text-muted: #6c757d;
+  --text-sidebar: #adb5bd;
+  --border-color: #dee2e6;
+  
+  --font-sans: 'Inter', -apple-system, sans-serif;
+  --font-mono: 'Fira Code', monospace;
+}
+
+body {
+  font-family: var(--font-sans);
+  background-color: var(--bg-main);
+  color: var(--text-main);
+  display: flex;
+  height: 100vh;
+  overflow: hidden;
+}
+
+/* SIDEBAR */
+.sidebar {
+  width: 250px;
+  background-color: var(--bg-sidebar);
+  color: #fff;
+  display: flex;
+  flex-direction: column;
+  flex-shrink: 0;
+}
+
+.brand {
+  padding: 20px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  border-bottom: 1px solid rgba(255,255,255,0.1);
+}
+
+.logo-cube {
+  width: 32px;
+  height: 32px;
+  background-color: var(--redis-red);
+  border-radius: 6px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: bold;
+  font-size: 20px;
+}
+
+.brand h1 {
+  font-size: 18px;
+  font-weight: 600;
+  letter-spacing: -0.5px;
+}
+
+.nav-menu {
+  padding: 16px 0;
+  flex: 1;
+}
+
+.nav-item {
+  padding: 10px 20px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  color: var(--text-sidebar);
+  cursor: pointer;
+  transition: 0.2s;
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.nav-item:hover {
+  background-color: rgba(255,255,255,0.05);
+  color: #fff;
+}
+
+.nav-item.active {
+  background-color: rgba(220, 56, 45, 0.15);
+  color: var(--redis-red);
+  border-right: 3px solid var(--redis-red);
+}
+
+/* MAIN CONTENT */
+.main-content {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.topbar {
+  height: 60px;
+  background-color: var(--bg-card);
+  border-bottom: 1px solid var(--border-color);
+  display: flex;
+  align-items: center;
+  padding: 0 24px;
+  justify-content: space-between;
+}
+
+.db-selector {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.db-selector span {
+  background-color: #e9ecef;
+  padding: 4px 8px;
+  border-radius: 4px;
+  color: var(--text-muted);
+}
+
+.topbar-actions {
+  display: flex;
+  gap: 12px;
+}
+
+.btn {
+  padding: 8px 16px;
+  border-radius: 4px;
+  border: 1px solid var(--border-color);
+  background: var(--bg-card);
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: 0.2s;
+  color: var(--text-main);
+}
+
+.btn:hover { background: #f8f9fa; }
+
+.btn-primary {
+  background-color: var(--redis-red);
+  border-color: var(--redis-red);
+  color: #fff;
+}
+
+.btn-primary:hover {
+  background-color: var(--redis-red-hover);
+  border-color: var(--redis-red-hover);
+}
+
+/* DASHBOARD BODY */
+.dashboard-body {
+  padding: 24px;
+  flex: 1;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+
+.stats-container {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 20px;
+}
+
+.stat-box {
+  background: var(--bg-card);
+  border: 1px solid var(--border-color);
+  border-radius: 8px;
+  padding: 20px;
+  box-shadow: 0 1px 3px rgba(0,0,0,0.02);
+}
+
+.stat-title {
+  font-size: 12px;
+  text-transform: uppercase;
+  color: var(--text-muted);
+  font-weight: 600;
+  letter-spacing: 0.5px;
+  margin-bottom: 8px;
+}
+
+.stat-value {
+  font-size: 28px;
+  font-weight: 600;
+  color: var(--text-main);
+}
+
+/* BROWSER AND CLI GRID */
+.split-view {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  flex: 1;
+  min-height: 400px;
+}
+
+.table-panel {
+  flex: 1;
+  min-height: 200px;
+}
+
+.cli-panel {
+  height: 220px;
+  flex-shrink: 0;
+}
+
+.panel {
+  background: var(--bg-card);
+  border: 1px solid var(--border-color);
+  border-radius: 8px;
+  display: flex;
+  flex-direction: column;
+  box-shadow: 0 1px 3px rgba(0,0,0,0.02);
+  overflow: hidden;
+}
+
+.panel-header {
+  padding: 16px 20px;
+  border-bottom: 1px solid var(--border-color);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  background: #fdfdfd;
+}
+
+.panel-title {
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.search-input {
+  padding: 6px 12px;
+  border: 1px solid var(--border-color);
+  border-radius: 4px;
+  font-size: 13px;
+  width: 200px;
+}
+
+/* TABLE */
+.table-container {
+  overflow-y: auto;
+  flex: 1;
+  min-height: 0;
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+th {
+  text-align: left;
+  padding: 12px 20px;
+  border-bottom: 2px solid var(--border-color);
+  color: var(--text-muted);
+  font-size: 12px;
+  font-weight: 600;
+  background: #fdfdfd;
+  position: sticky;
+  top: 0;
+}
+
+td {
+  padding: 12px 20px;
+  border-bottom: 1px solid var(--border-color);
+  font-size: 14px;
+}
+
+tr:hover { background-color: #f8f9fa; }
+
+.key-name {
+  font-family: var(--font-mono);
+  font-weight: 500;
+  color: var(--redis-red);
+}
+
+.type-badge {
+  display: inline-block;
+  padding: 2px 8px;
+  background: #e9ecef;
+  border-radius: 4px;
+  font-size: 11px;
+  font-weight: 600;
+  color: #495057;
+  text-transform: uppercase;
+}
+
+.val-preview {
+  font-family: var(--font-mono);
+  font-size: 13px;
+  color: #495057;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 200px;
+  display: inline-block;
+}
+
+/* CLI PANEL */
+.cli-container {
+  background-color: #1e1e24;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  font-family: var(--font-mono);
+  color: #f8f9fa;
+  font-size: 13px;
+  min-height: 0;
+}
+
+.cli-output {
+  flex: 1;
+  padding: 16px;
+  overflow-y: auto;
+  line-height: 1.6;
+}
+
+.cli-row { margin-bottom: 6px; }
+.cli-prompt { color: var(--redis-red); font-weight: 600; flex-shrink: 0; }
+.cli-ok { color: #20c997; }
+.cli-err { color: #ff6b6b; }
+.cli-val { color: #ced4da; }
+
+.cli-input-area {
+  display: flex;
+  align-items: center;
+  padding: 12px 16px;
+  border-top: 1px solid rgba(255,255,255,0.1);
+  background: #151519;
+}
+
+.cli-input-area input {
+  flex: 1;
+  background: none;
+  border: none;
+  outline: none;
+  color: #fff;
+  font-family: var(--font-mono);
+  font-size: 13px;
+  margin-left: 8px;
+}
+
+/* Custom Scrollbar for CLI */
+.cli-output::-webkit-scrollbar {
+  width: 6px;
+}
+.cli-output::-webkit-scrollbar-track {
+  background: rgba(255, 255, 255, 0.02);
+}
+.cli-output::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.1);
+  border-radius: 4px;
+}
+.cli-output::-webkit-scrollbar-thumb:hover {
+  background: rgba(255, 255, 255, 0.2);
+}
+
+</style>
+</head>
+<body>
+
+<aside class="sidebar">
+  <div class="brand">
+    <div class="logo-cube">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"></path>
+        <polyline points="3.27 6.96 12 12.01 20.73 6.96"></polyline>
+        <line x1="12" y1="22.08" x2="12" y2="12"></line>
+      </svg>
+    </div>
+    <h1>Cube DB</h1>
+  </div>
+  <div class="nav-menu">
+    <div class="nav-item active">Browser</div>
+    <div class="nav-item">CLI</div>
+    <div class="nav-item">Profiler</div>
+    <div class="nav-item">Configuration</div>
+  </div>
+</aside>
+
+<main class="main-content">
+  <div class="topbar">
+    <div class="db-selector">
+      Database Connection: <span>localhost:7379</span>
+    </div>
+    <div class="topbar-actions">
+      <button class="btn" onclick="refreshKeys()">Refresh Data</button>
+      <button class="btn btn-primary" onclick="addKey()">+ Add Key</button>
+    </div>
+  </div>
+
+  <div class="dashboard-body">
+    <div class="stats-container">
+      <div class="stat-box">
+        <div class="stat-title">Total Keys</div>
+        <div class="stat-value" id="totalKeys">4</div>
+      </div>
+      <div class="stat-box">
+        <div class="stat-title">Memory Usage</div>
+        <div class="stat-value">48 MB</div>
+      </div>
+      <div class="stat-box">
+        <div class="stat-title">Uptime</div>
+        <div class="stat-value" id="uptime">0s</div>
+      </div>
+      <div class="stat-box">
+        <div class="stat-title">Connected Clients</div>
+        <div class="stat-value">1</div>
+      </div>
+    </div>
+
+    <div class="split-view">
+      <!-- Key Browser -->
+      <div class="panel table-panel">
+        <div class="panel-header">
+          <div class="panel-title">Data Browser</div>
+          <input type="text" class="search-input" id="search" placeholder="Search keys..." oninput="filterKeys()">
+        </div>
+        <div class="table-container">
+          <table>
+            <thead>
+              <tr>
+                <th>Key</th>
+                <th>Type</th>
+                <th>Value</th>
+                <th>TTL</th>
+              </tr>
+            </thead>
+            <tbody id="keyTable">
+              <tr>
+                <td class="key-name">mname</td>
+                <td><span class="type-badge">string</span></td>
+                <td><span class="val-preview">himanshu yadav</span></td>
+                <td>-1</td>
+              </tr>
+              <tr>
+                <td class="key-name">price</td>
+                <td><span class="type-badge">string</span></td>
+                <td><span class="val-preview">100</span></td>
+                <td>45</td>
+              </tr>
+              <tr>
+                <td class="key-name">user:session:12</td>
+                <td><span class="type-badge">hash</span></td>
+                <td><span class="val-preview">{"id": "12", "active": true}</span></td>
+                <td>3600</td>
+              </tr>
+              <tr>
+                <td class="key-name">items</td>
+                <td><span class="type-badge">list</span></td>
+                <td><span class="val-preview">[item1, item2, item3]</span></td>
+                <td>-1</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- CLI -->
+      <div class="panel cli-panel">
+        <div class="panel-header">
+          <div class="panel-title">CLI Terminal</div>
+        </div>
+        <div class="cli-container">
+          <div class="cli-output" id="cliOutput">
+            <div class="cli-row">Connected to Cube DB (localhost:7379)</div>
+            <div class="cli-row"><span class="cli-prompt">127.0.0.1:7379></span> PING</div>
+            <div class="cli-row cli-ok">PONG</div>
+          </div>
+          <div class="cli-input-area">
+            <span class="cli-prompt">127.0.0.1:7379></span>
+            <input type="text" id="cliInput" placeholder="Enter command..." onkeydown="handleCli(event)">
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</main>
+
+<script>
+  let startTime = Date.now();
+  setInterval(() => {
+    let s = Math.floor((Date.now() - startTime) / 1000);
+    document.getElementById('uptime').textContent = s > 60 ? Math.floor(s/60) + 'm ' + (s%60) + 's' : s + 's';
+  }, 1000);
+
+  function handleCli(e) {
+    if(e.key !== 'Enter') return;
+    let input = document.getElementById('cliInput');
+    let cmd = input.value.trim();
+    if(!cmd) return;
+
+    let out = document.getElementById('cliOutput');
+    let cmdRow = document.createElement('div');
+    cmdRow.className = 'cli-row';
+    cmdRow.innerHTML = `<span class="cli-prompt">127.0.0.1:7379></span> ${cmd}`;
+    out.appendChild(cmdRow);
+
+    let parts = cmd.split(/\s+/);
+    let c = parts[0].toUpperCase();
+    let res = '';
+    let cls = 'cli-val';
+
+    if(c === 'PING') { res = 'PONG'; cls = 'cli-ok'; }
+    else if(c === 'SET' && parts.length >= 3) { res = 'OK'; cls = 'cli-ok'; }
+    else if(c === 'GET' && parts.length >= 2) { res = '(nil) [API disconnected]'; }
+    else { res = `(error) ERR unknown command '${parts[0]}'`; cls = 'cli-err'; }
+
+    let resRow = document.createElement('div');
+    resRow.className = `cli-row ${cls}`;
+    resRow.textContent = res;
+    out.appendChild(resRow);
+    
+    out.scrollTop = out.scrollHeight;
+    input.value = '';
+  }
+
+  function filterKeys() {
+    let q = document.getElementById('search').value.toLowerCase();
+    document.querySelectorAll('#keyTable tr').forEach(tr => {
+      let k = tr.querySelector('.key-name');
+      if(k) {
+        tr.style.display = k.textContent.toLowerCase().includes(q) ? '' : 'none';
+      }
+    });
+  }
+
+  function refreshKeys() {
+    document.getElementById('totalKeys').textContent = '...';
+    setTimeout(() => document.getElementById('totalKeys').textContent = '4', 400);
+  }
+
+  function addKey() {
+    let k = prompt("Key name:"); if(!k) return;
+    let v = prompt("Value:"); if(!v) return;
+    
+    let out = document.getElementById('cliOutput');
+    let row1 = document.createElement('div');
+    row1.innerHTML = `<span class="cli-prompt">127.0.0.1:7379></span> SET ${k} "${v}"`;
+    out.appendChild(row1);
+    
+    let row2 = document.createElement('div');
+    row2.className = 'cli-row cli-ok';
+    row2.textContent = 'OK';
+    out.appendChild(row2);
+    out.scrollTop = out.scrollHeight;
+  }
+</script>
+</body>
+</html>

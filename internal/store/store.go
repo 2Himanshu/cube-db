@@ -3,6 +3,7 @@ package store
 import (
 	"hash/fnv"
 	"sync"
+	"time"
 )
 
 type Obj struct {
@@ -17,6 +18,8 @@ type Shard struct {
 type Store struct {
 	shards     []*Shard
 	shardCount int
+
+	Watchers sync.Map
 }
 
 func NewStore(shardCount int) *Store {
@@ -41,4 +44,33 @@ func (s *Store) GetShard(key string) *Shard {
 	shardIndex := int(hashValue) % s.shardCount
 
 	return s.shards[shardIndex]
+}
+
+func (s *Store) StartSweeper(interval time.Duration) {
+
+	go func() {
+
+		for {
+
+			time.Sleep(interval)
+
+			for _, shard := range s.shards {
+
+				shard.Data.Range(func(key, value interface{}) bool {
+
+					obj := value.(*Obj)
+
+					if obj.ExpiresAt != -1 && time.Now().UnixMilli() >= obj.ExpiresAt {
+						shard.Data.Delete(key)
+					}
+
+					return true
+				})
+
+			}
+
+		}
+
+	}()
+
 }

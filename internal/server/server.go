@@ -7,10 +7,11 @@ import (
 	"strings"
 	"time"
 
+	"github.com/himanshu/cubedb/internal/parser"
 	"github.com/himanshu/cubedb/internal/store"
 )
 
-func Start(db *store.Store) {
+func Start(db *store.Store, aof *store.AOF) {
 	listener, err := net.Listen("tcp", ":7379")
 
 	if err != nil {
@@ -24,19 +25,19 @@ func Start(db *store.Store) {
 		if err != nil {
 			continue
 		}
-		go handleClient(conn, db)
+		go handleClient(conn, db, aof)
 	}
 
 }
 
-func handleClient(conn net.Conn, db *store.Store) {
+func handleClient(conn net.Conn, db *store.Store, aof *store.AOF) {
 	defer conn.Close()
 
 	scanner := bufio.NewScanner(conn)
 
 	for scanner.Scan() {
 		text := scanner.Text()
-		parts := strings.Split(text, " ")
+		parts := parser.ParseText(text)
 
 		if len(parts) == 0 {
 			continue
@@ -68,7 +69,22 @@ func handleClient(conn net.Conn, db *store.Store) {
 
 				shard := db.GetShard(key)
 				shard.Data.Store(key, obj)
+
+				aof.Write(text)
+
 				fmt.Fprint(conn, "+OK\r\n")
+
+				subscribers, ok := db.Watchers.Load(key)
+
+				if ok {
+					client := subscribers.([]net.Conn)
+
+					for _, clientConn := range client {
+						fmt.Fprintf(clientConn, "EVENT: %s changed to %s\r\n", key, value)
+					}
+
+				}
+
 			}
 		case "GET":
 			if len(parts) >= 2 {
@@ -90,6 +106,23 @@ func handleClient(conn net.Conn, db *store.Store) {
 				}
 
 			}
+		case "WATCH":
+			if len(parts) >= 2 {
+				key := parts[1]
+
+				var clients []net.Conn
+				existing, ok := db.Watchers.Load(key)
+				if ok {
+					clients = existing.([]net.Conn)
+				}
+
+				clients = append(clients, conn)
+				db.Watchers.Store(key, clients)
+
+				fmt.Fprint(conn, "+WATCHING\r\n")
+
+			}
+
 		default:
 			fmt.Fprint(conn, "-ERR unknown command\r\n")
 		}
